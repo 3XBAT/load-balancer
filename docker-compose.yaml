@@ -1,0 +1,67 @@
+version: "3.9"
+services:
+  backend-a:
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
+    command: ["/app/backend-a"]
+    ports: ["9001:9001"]
+
+  backend-b:
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
+    command: ["/app/backend-b"]
+    ports: ["9002:9002"]
+
+  analyzer:
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
+    command: ["/app/analyzer"]
+    environment:
+      - ANALYZER_ADDR=:8090
+    ports: ["8090:8090"]
+
+  gateway:
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
+    command: ["/app/gateway"]
+    environment:
+      - GATEWAY_ADDR=:8080
+      - ANALYZER_URL=http://analyzer:8090
+      - BACKEND_A_URL=http://backend-a:9001
+      - BACKEND_B_URL=http://backend-b:9002
+    ports: ["8080:8080"]
+    depends_on: [backend-a, backend-b, analyzer]
+
+  controller:
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
+    command: ["/app/controller"]
+    environment:
+      - ANALYZER_URL=http://analyzer:8090
+      - GATEWAY_URL=http://gateway:8080
+    ports: ["9100:9100"]
+    depends_on: [gateway, analyzer]
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+    ports: ["9090:9090"]
+    depends_on: [gateway, analyzer, controller]
+
+  grafana:
+    image: grafana/grafana:10.3.3
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+    volumes:
+      - ./deploy/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./deploy/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    depends_on: [prometheus]
+
+  loadgen:
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
+    command: ["/app/loadgen", "-target", "http://gateway:8080/", "-pattern", "step", "-rps", "120", "-peak", "360", "-period", "45s"]
+    depends_on: [gateway]
+
+

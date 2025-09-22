@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 2s
+
+scrape_configs:
+  - job_name: 'gateway'
+    static_configs:
+      - targets: ['gateway:8080']
+    metrics_path: /metrics
+
+  - job_name: 'analyzer'
+    static_configs:
+      - targets: ['analyzer:8090']
+    metrics_path: /metrics
+
+  - job_name: 'controller'
+    static_configs:
+      - targets: ['controller:9100']
+    metrics_path: /metrics
+
+
+

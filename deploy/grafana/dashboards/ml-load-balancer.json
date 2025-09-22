@@ -1,0 +1,99 @@
+{
+  "title": "ML Load Balancer Dashboard",
+  "panels": [
+    {
+      "type": "text",
+      "title": "Dashboard Guide",
+      "options": {
+        "content": "## ML Load Balancer Dashboard\n\n**Key Metrics:**\n- **RPS per Service**: Requests per second for each backend\n- **Traffic Distribution (%)**: Percentage of requests handled by each service\n- **Response Latency**: p50/p90 response times showing service performance\n- **ML Predictions vs Applied**: Shows how ML algorithm predicts weights vs what's actually applied\n\n**How ML Balancer Works:**\n1. Analyzer collects metrics (RPS, latency) from each service\n2. ML algorithm predicts optimal weights based on performance\n3. Controller applies these weights to the load balancer\n4. Traffic distribution changes based on service performance\n\n**What to Look For:**\n- When one service gets slower (higher latency), its traffic share should decrease\n- ML predictions should closely match applied weights\n- Controller should update weights regularly (every 5 seconds)\n- Total RPS should remain stable while distribution changes\n\n**Status Indicators:**\n- **Green**: System working normally\n- **Yellow**: Minor issues detected\n- **Red**: Critical problems requiring attention"
+      },
+      "gridPos": {"h": 12, "w": 24, "x": 0, "y": 0}
+    },
+    {
+      "type": "graph",
+      "title": "RPS per Service",
+      "targets": [
+        {"expr": "sum by (target) (rate(gateway_proxy_requests_total[30s]))", "legendFormat": "{{target}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "req/s", "min": 0}},
+      "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
+      "gridPos": {"h": 10, "w": 12, "x": 0, "y": 12}
+    },
+    {
+      "type": "graph",
+      "title": "Traffic Distribution (%)",
+      "targets": [
+        {"expr": "gateway_backend_weight_percent", "legendFormat": "{{target}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}},
+      "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
+      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 12}
+    },
+    {
+      "type": "graph",
+      "title": "Response Latency (ms)",
+      "targets": [
+        {"expr": "histogram_quantile(0.5, sum by (le, target) (rate(gateway_proxy_latency_ms_bucket[1m])))", "legendFormat": "p50 {{target}}"},
+        {"expr": "histogram_quantile(0.9, sum by (le, target) (rate(gateway_proxy_latency_ms_bucket[1m])))", "legendFormat": "p90 {{target}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "ms", "min": 0}},
+      "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
+      "gridPos": {"h": 10, "w": 12, "x": 0, "y": 22}
+    },
+    {
+      "type": "graph",
+      "title": "ML Predictions vs Applied Weights",
+      "targets": [
+        {"expr": "analyzer_predicted_weight", "legendFormat": "predicted {{service}}"},
+        {"expr": "controller_applied_weight", "legendFormat": "applied {{target}}"}
+      ],
+      "fieldConfig": {"defaults": {"min": 0}},
+      "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
+      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 22}
+    },
+    {
+      "type": "stat",
+      "title": "Total RPS",
+      "targets": [
+        {"expr": "sum(rate(gateway_proxy_requests_total[1m]))"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "req/s", "colorMode": "value"}},
+      "options": {"colorMode": "value", "graphMode": "area", "orientation": "horizontal"},
+      "gridPos": {"h": 6, "w": 6, "x": 0, "y": 32}
+    },
+    {
+      "type": "stat",
+      "title": "Controller Updates/min",
+      "targets": [
+        {"expr": "rate(controller_apply_total[1m])"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "short", "colorMode": "value"}},
+      "options": {"colorMode": "value", "graphMode": "area", "orientation": "horizontal"},
+      "gridPos": {"h": 6, "w": 6, "x": 6, "y": 32}
+    },
+    {
+      "type": "stat",
+      "title": "Controller Errors/min",
+      "targets": [
+        {"expr": "rate(controller_apply_errors_total[1m])"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "short", "colorMode": "value"}},
+      "options": {"colorMode": "value", "graphMode": "area", "orientation": "horizontal"},
+      "gridPos": {"h": 6, "w": 6, "x": 12, "y": 32}
+    },
+    {
+      "type": "stat",
+      "title": "Avg Latency (ms)",
+      "targets": [
+        {"expr": "avg(histogram_quantile(0.5, sum by (le, target) (rate(gateway_proxy_latency_ms_bucket[1m]))))"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "ms", "colorMode": "value"}},
+      "options": {"colorMode": "value", "graphMode": "area", "orientation": "horizontal"},
+      "gridPos": {"h": 6, "w": 6, "x": 18, "y": 32}
+    }
+  ],
+  "schemaVersion": 37,
+  "version": 3,
+  "time": {"from": "now-15m", "to": "now"},
+  "refresh": "5s"
+}
