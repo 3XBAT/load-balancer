@@ -1,99 +1,160 @@
 {
-  "title": "ML Load Balancer Dashboard",
+  "title": "Load Balancer Dashboard (Thompson Sampling)",
   "panels": [
     {
       "type": "text",
       "title": "Dashboard Guide",
       "options": {
-        "content": "## ML Load Balancer Dashboard\n\n**Key Metrics:**\n- **RPS per Service**: Requests per second for each backend\n- **Traffic Distribution (%)**: Percentage of requests handled by each service\n- **Response Latency**: p50/p90 response times showing service performance\n- **ML Predictions vs Applied**: Shows how ML algorithm predicts weights vs what's actually applied\n\n**How ML Balancer Works:**\n1. Analyzer collects metrics (RPS, latency) from each service\n2. ML algorithm predicts optimal weights based on performance\n3. Controller applies these weights to the load balancer\n4. Traffic distribution changes based on service performance\n\n**What to Look For:**\n- When one service gets slower (higher latency), its traffic share should decrease\n- ML predictions should closely match applied weights\n- Controller should update weights regularly (every 5 seconds)\n- Total RPS should remain stable while distribution changes\n\n**Status Indicators:**\n- **Green**: System working normally\n- **Yellow**: Minor issues detected\n- **Red**: Critical problems requiring attention"
+        "content": "## Load Balancer - Thompson Sampling\n\n**Algorithm:**\n- Each server is modeled as Beta(a, b) distribution\n- a increases with successful requests (low latency)\n- b increases with failed requests (high latency)\n- Weights are sampled from these distributions\n\n**Key Metrics:**\n- **Successes/Failures Rate**: good/bad requests per minute\n- **Expected Reward**: E[X] = a/(a+b) - probability of success\n- **Uncertainty**: decreases as we learn more\n- **Success Rate**: percentage of fast requests"
       },
-      "gridPos": {"h": 12, "w": 24, "x": 0, "y": 0}
+      "gridPos": {"h": 10, "w": 8, "x": 0, "y": 0}
     },
     {
-      "type": "graph",
+      "type": "timeseries",
+      "title": "Thompson Sampling: Successes Rate",
+      "targets": [
+        {"expr": "rate(thompson_sampling_alpha[1m]) * 60", "legendFormat": "{{service}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "custom": {"axisLabel": "successes/min"}}},
+      "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
+      "gridPos": {"h": 10, "w": 8, "x": 8, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "Thompson Sampling: Failures Rate",
+      "targets": [
+        {"expr": "rate(thompson_sampling_beta[1m]) * 60", "legendFormat": "{{service}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "custom": {"axisLabel": "failures/min"}}},
+      "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
+      "gridPos": {"h": 10, "w": 8, "x": 16, "y": 0}
+    },
+    {
+      "type": "timeseries",
       "title": "RPS per Service",
       "targets": [
-        {"expr": "sum by (target) (rate(gateway_proxy_requests_total[30s]))", "legendFormat": "{{target}}"}
+        {"expr": "sum by (target) (rate(proxy_requests_total[30s]))", "legendFormat": "{{target}}"}
       ],
-      "fieldConfig": {"defaults": {"unit": "req/s", "min": 0}},
+      "fieldConfig": {"defaults": {"unit": "reqps", "min": 0}},
       "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
-      "gridPos": {"h": 10, "w": 12, "x": 0, "y": 12}
+      "gridPos": {"h": 10, "w": 12, "x": 0, "y": 10}
     },
     {
-      "type": "graph",
+      "type": "timeseries",
       "title": "Traffic Distribution (%)",
       "targets": [
-        {"expr": "gateway_backend_weight_percent", "legendFormat": "{{target}}"}
+        {"expr": "proxy_backend_weight_percent", "legendFormat": "{{target}}"}
       ],
       "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}},
       "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
-      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 12}
+      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 10}
     },
     {
-      "type": "graph",
-      "title": "Response Latency (ms)",
+      "type": "timeseries",
+      "title": "Response Latency (ms) - Log Scale",
       "targets": [
-        {"expr": "histogram_quantile(0.5, sum by (le, target) (rate(gateway_proxy_latency_ms_bucket[1m])))", "legendFormat": "p50 {{target}}"},
-        {"expr": "histogram_quantile(0.9, sum by (le, target) (rate(gateway_proxy_latency_ms_bucket[1m])))", "legendFormat": "p90 {{target}}"}
+        {"expr": "histogram_quantile(0.5, sum by (le, target) (rate(proxy_latency_ms_bucket[1m])))", "legendFormat": "p50 {{target}}"},
+        {"expr": "histogram_quantile(0.9, sum by (le, target) (rate(proxy_latency_ms_bucket[1m])))", "legendFormat": "p90 {{target}}"}
       ],
-      "fieldConfig": {"defaults": {"unit": "ms", "min": 0}},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 1,
+          "custom": {
+            "scaleDistribution": {
+              "type": "log",
+              "log": 10
+            }
+          }
+        }
+      },
       "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
-      "gridPos": {"h": 10, "w": 12, "x": 0, "y": 22}
+      "gridPos": {"h": 10, "w": 12, "x": 0, "y": 20}
     },
     {
-      "type": "graph",
-      "title": "ML Predictions vs Applied Weights",
+      "type": "timeseries",
+      "title": "Thompson Sampling: Expected Reward E[X]",
+      "targets": [
+        {"expr": "thompson_sampling_expected_reward", "legendFormat": "{{service}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}},
+      "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
+      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 20}
+    },
+    {
+      "type": "timeseries",
+      "title": "Thompson Sampling: Uncertainty",
+      "targets": [
+        {"expr": "thompson_sampling_uncertainty", "legendFormat": "{{service}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}},
+      "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
+      "gridPos": {"h": 10, "w": 12, "x": 0, "y": 30}
+    },
+    {
+      "type": "timeseries",
+      "title": "Thompson Sampling: Success Rate",
+      "targets": [
+        {"expr": "thompson_sampling_success_rate", "legendFormat": "{{service}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}},
+      "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
+      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 30}
+    },
+    {
+      "type": "timeseries",
+      "title": "Predicted vs Applied Weights",
       "targets": [
         {"expr": "analyzer_predicted_weight", "legendFormat": "predicted {{service}}"},
         {"expr": "controller_applied_weight", "legendFormat": "applied {{target}}"}
       ],
       "fieldConfig": {"defaults": {"min": 0}},
       "options": {"legend": {"displayMode": "list", "placement": "right", "showLegend": true}},
-      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 22}
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 40}
     },
     {
       "type": "stat",
       "title": "Total RPS",
       "targets": [
-        {"expr": "sum(rate(gateway_proxy_requests_total[1m]))"}
+        {"expr": "sum(rate(proxy_requests_total[1m]))"}
       ],
-      "fieldConfig": {"defaults": {"unit": "req/s", "colorMode": "value"}},
+      "fieldConfig": {"defaults": {"unit": "reqps", "colorMode": "value"}},
       "options": {"colorMode": "value", "graphMode": "area", "orientation": "horizontal"},
-      "gridPos": {"h": 6, "w": 6, "x": 0, "y": 32}
+      "gridPos": {"h": 6, "w": 6, "x": 0, "y": 50}
     },
     {
       "type": "stat",
       "title": "Controller Updates/min",
       "targets": [
-        {"expr": "rate(controller_apply_total[1m])"}
+        {"expr": "rate(controller_apply_total[1m]) * 60"}
       ],
       "fieldConfig": {"defaults": {"unit": "short", "colorMode": "value"}},
       "options": {"colorMode": "value", "graphMode": "area", "orientation": "horizontal"},
-      "gridPos": {"h": 6, "w": 6, "x": 6, "y": 32}
+      "gridPos": {"h": 6, "w": 6, "x": 6, "y": 50}
     },
     {
       "type": "stat",
-      "title": "Controller Errors/min",
+      "title": "Controller Errors",
       "targets": [
-        {"expr": "rate(controller_apply_errors_total[1m])"}
+        {"expr": "increase(controller_apply_errors_total[5m])"}
       ],
-      "fieldConfig": {"defaults": {"unit": "short", "colorMode": "value"}},
-      "options": {"colorMode": "value", "graphMode": "area", "orientation": "horizontal"},
-      "gridPos": {"h": 6, "w": 6, "x": 12, "y": 32}
+      "fieldConfig": {"defaults": {"unit": "short", "colorMode": "value", "thresholds": {"steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}}},
+      "options": {"colorMode": "value", "graphMode": "none", "orientation": "horizontal"},
+      "gridPos": {"h": 6, "w": 6, "x": 12, "y": 50}
     },
     {
       "type": "stat",
       "title": "Avg Latency (ms)",
       "targets": [
-        {"expr": "avg(histogram_quantile(0.5, sum by (le, target) (rate(gateway_proxy_latency_ms_bucket[1m]))))"}
+        {"expr": "avg(analyzer_avg_latency_ms)"}
       ],
-      "fieldConfig": {"defaults": {"unit": "ms", "colorMode": "value"}},
+      "fieldConfig": {"defaults": {"unit": "ms", "colorMode": "value", "thresholds": {"steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 100}, {"color": "red", "value": 300}]}}},
       "options": {"colorMode": "value", "graphMode": "area", "orientation": "horizontal"},
-      "gridPos": {"h": 6, "w": 6, "x": 18, "y": 32}
+      "gridPos": {"h": 6, "w": 6, "x": 18, "y": 50}
     }
   ],
   "schemaVersion": 37,
-  "version": 3,
+  "version": 6,
   "time": {"from": "now-15m", "to": "now"},
   "refresh": "5s"
 }

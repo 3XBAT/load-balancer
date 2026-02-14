@@ -1,4 +1,4 @@
-package gateway
+package balancer
 
 import (
 	"github.com/prometheus/client_golang/prometheus"
@@ -7,7 +7,7 @@ import (
 var (
 	metricProxyRequests = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
-			Name: "gateway_proxy_requests_total",
+			Name: "proxy_requests_total",
 			Help: "Total proxied requests",
 		},
 		[]string{"target", "code"},
@@ -15,7 +15,7 @@ var (
 
 	metricProxyLatency = prometheus.NewHistogramVec(
 		prometheus.HistogramOpts{
-			Name:    "gateway_proxy_latency_ms",
+			Name:    "proxy_latency_ms",
 			Help:    "Latency of proxied requests in milliseconds",
 			Buckets: []float64{5, 10, 20, 50, 100, 200, 300, 500, 750, 1000, 2000},
 		},
@@ -24,7 +24,7 @@ var (
 
 	metricWeight = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
-			Name: "gateway_backend_weight",
+			Name: "proxy_backend_weight",
 			Help: "Current weight applied to backend",
 		},
 		[]string{"target"},
@@ -32,7 +32,7 @@ var (
 
 	metricWeightPercent = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
-			Name: "gateway_backend_weight_percent",
+			Name: "proxy_backend_weight_percent",
 			Help: "Normalized weight percent per backend",
 		},
 		[]string{"target"},
@@ -40,7 +40,7 @@ var (
 
 	metricTrafficSharePercent = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
-			Name: "gateway_traffic_share_percent",
+			Name: "proxy_traffic_share_percent",
 			Help: "Observed traffic share percent per backend (cumulative)",
 		},
 		[]string{"target"},

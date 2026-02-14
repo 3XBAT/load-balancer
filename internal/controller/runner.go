@@ -11,7 +11,7 @@ import (
 
 type Config struct {
 	AnalyzerURL string
-	GatewayURL  string
+	ProxyURL string
 	Interval    time.Duration
 }
 
@@ -46,7 +46,7 @@ func applyOnce(cfg Config) {
 		return
 	}
 	pay, _ := json.Marshal(pr)
-	req, _ := http.NewRequest(http.MethodPost, cfg.GatewayURL+"/admin/weights", bytes.NewReader(pay))
+	req, _ := http.NewRequest(http.MethodPost, cfg.ProxyURL+"/admin/weights", bytes.NewReader(pay))
 	req.Header.Set("Content-Type", "application/json")
 	resp2, err := http.DefaultClient.Do(req)
 	if err != nil {

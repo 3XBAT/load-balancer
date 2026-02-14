@@ -2,20 +2,7 @@ global:
   scrape_interval: 2s
 
 scrape_configs:
-  - job_name: 'gateway'
+  - job_name: 'app'
     static_configs:
-      - targets: ['gateway:8080']
+      - targets: ['app:8080']
     metrics_path: /metrics
-
-  - job_name: 'analyzer'
-    static_configs:
-      - targets: ['analyzer:8090']
-    metrics_path: /metrics
-
-  - job_name: 'controller'
-    static_configs:
-      - targets: ['controller:9100']
-    metrics_path: /metrics
-
-
-

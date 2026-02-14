@@ -1,0 +1,56 @@
+servers:
+  - name: server-1
+    port: 9001
+    latency:
+      min_ms: 50
+      max_ms: 200
+    throttle:
+      enabled: true
+      interval_sec: 120
+      duration_sec: 6
+      extra_latency_ms: 2500
+      chance_pct: 70
+
+  - name: server-2
+    port: 9002
+    latency:
+      min_ms: 120
+      max_ms: 200
+    throttle:
+      enabled: true
+      interval_sec: 10
+      duration_sec: 10
+      extra_latency_ms: 1000
+      chance_pct: 50
+
+  - name: server-3
+    port: 9003
+    latency: 
+      min_ms: 100
+      max_ms: 230
+    throttle:
+      enabled: true
+      interval_sec: 15
+      duration_sec: 5
+      chance_pct: 35
+      extra_latency_ms: 2000
+
+
+proxy:
+  port: 8080
+
+analyzer:
+  port: 8090
+  thompson_sampling:
+    decay: 0.995
+    latency_threshold_ms: 150
+    min_weight: 0.05
+
+controller:
+  interval: 5s
+
+loadgen:
+  rps: 120
+  peak: 360
+  pattern: step
+  period: 45s
