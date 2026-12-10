@@ -1,22 +1,22 @@
-# Интеллектуальная система балансировки нагрузки с машинным обучением
+# Machine Learning Load Balancer
 
-## Описание проекта
+## Overview
 
-Этот проект демонстрирует работу интеллектуальной системы балансировки нагрузки для микросервисов на Go с использованием машинного обучения. Система автоматически перераспределяет трафик между сервисами на основе их производительности и предсказаний ML-алгоритма.
+This project demonstrates machine learning-based load balancing for Go microservices. It redistributes traffic among services using performance metrics and model predictions.
 
-## Архитектура системы
+## System Architecture
 
-### Компоненты
+### Components
 
-1. **Gateway** (`cmd/gateway`) - обратный прокси с взвешенным round-robin
-2. **Analyzer** (`cmd/analyzer`) - сбор метрик и ML-анализ
-3. **Controller** (`cmd/controller`) - применение рекомендаций ML
-4. **Backend Services** (`cmd/backend-a`, `cmd/backend-b`) - тестовые сервисы
-5. **Load Generator** (`cmd/loadgen`) - генератор нагрузки
-6. **Prometheus** - сбор метрик
-7. **Grafana** - визуализация данных
+1. **Gateway** (`cmd/gateway`) - Reverse proxy using weighted round-robin
+2. **Analyzer** (`cmd/analyzer`) - Collects metrics and runs ML analysis
+3. **Controller** (`cmd/controller`) - Applies the model's recommendations
+4. **Backend Services** (`cmd/backend-a`, `cmd/backend-b`) - Test services
+5. **Load Generator** (`cmd/loadgen`) - Generates test traffic
+6. **Prometheus** - Collects metrics
+7. **Grafana** - Visualizes metrics
 
-### Схема работы
+### Data Flow
 
 ```
 [LoadGen] → [Gateway] → [Backend-A/B]
@@ -26,64 +26,64 @@
             [Controller] → [Gateway]
 ```
 
-## Как работает ML-балансировщик
+## How the ML Load Balancer Works
 
-### 1. Сбор метрик
+### 1. Collect Metrics
 
-**Gateway** измеряет для каждого запроса:
-- Время отклика (latency)
-- Количество запросов в секунду (RPS)
-- HTTP коды ответов
+The **Gateway** records the following metrics.
+- Response latency
+- Requests per second (RPS)
+- HTTP response status codes
 
-Эти данные отправляются в **Analyzer** через HTTP API.
+The Gateway sends these metrics to the **Analyzer** over HTTP.
 
-### 2. ML-анализ
+### 2. Analyze Metrics
 
-**Analyzer** использует два ML-алгоритма:
+The **Analyzer** uses two machine learning algorithms.
 
-#### Линейная регрессия
+#### Linear Regression
 ```go
-// Предсказание RPS на основе временных трендов
+// Predict RPS from historical trends
 y = a*x + b
 ```
-- Анализирует историю RPS по времени
-- Предсказывает будущую нагрузку на 30 секунд вперёд
-- Помогает заранее подготовиться к пикам
+- Analyzes historical RPS
+- Forecasts demand 30 seconds ahead
+- Helps the system prepare for traffic spikes
 
-#### K-means кластеризация
+#### K-Means Clustering
 ```go
-// Группировка паттернов задержек
+// Group latency observations
 clusters = KMeans1D(latencies, k=3)
 ```
-- Кластеризует задержки по группам (быстрые/средние/медленные)
-- Выявляет аномалии в производительности
+- Groups response times into fast, medium, and slow clusters
+- Detects performance anomalies
 
-### 3. Расчёт весов
+### 3. Calculate Weights
 
-Для каждого сервиса вычисляется вес:
+The Analyzer calculates a weight for each service.
 
 ```go
-// Базовый вес на основе предсказанного RPS
+// Set the base weight from predicted RPS
 baseWeight = 1 + predictedRPS
 
-// Штраф за высокую задержку
+// Penalize high latency
 latencyPenalty = 100.0 / (100.0 + avgLatency)
 
-// Итоговый вес
+// Calculate the final weight
 finalWeight = baseWeight * latencyPenalty
 ```
 
-**Логика:**
-- Больше RPS → больше вес (сервис справляется с нагрузкой)
-- Больше задержка → меньше вес (сервис перегружен)
-- Минимальный вес: 0.1 (защита от полного исключения)
+**How weights respond to load**
+- Higher RPS increases the weight because the service is handling the traffic
+- Higher latency decreases the weight because the service may be overloaded
+- A minimum weight of 0.1 keeps each service in rotation
 
-### 4. Применение весов
+### 4. Apply Weights
 
-**Controller** каждые 5 секунд:
-1. Запрашивает рекомендации у Analyzer
-2. Применяет новые веса к Gateway
-3. Gateway перераспределяет трафик по формуле:
+Every five seconds, the system updates the weights.
+1. The Controller requests recommendations from the Analyzer
+2. The Controller sends the new weights to the Gateway
+3. The Gateway redistributes traffic with smooth weighted round-robin
 
 ```go
 // Smooth Weighted Round-Robin
@@ -94,111 +94,111 @@ for each request:
         currentWeight[service] -= totalWeight
 ```
 
-## Примеры работы
+## Example Scenarios
 
-### Сценарий 1: Нормальная работа
+### Scenario 1 — Normal Operation
 
-**Начальное состояние:**
-- Backend-A: 50-100ms задержка, вес 1.0
-- Backend-B: 120-200ms задержка, вес 1.0
-- Распределение: 50%/50%
+**Initial state**
+- Backend-A has 50–100 ms latency and a weight of 1.0
+- Backend-B has 120–200 ms latency and a weight of 1.0
+- Traffic split is 50%/50%
 
-**При нагрузке 120 RPS:**
-- Оба сервиса получают ~60 RPS
-- ML-алгоритм замечает, что Backend-B медленнее
-- Веса меняются: A=1.2, B=0.8
-- Распределение: 60%/40%
+**At 120 RPS**
+- Each service receives about 60 RPS
+- The model detects that Backend-B responds more slowly
+- The weights change to A=1.2 and B=0.8
+- Traffic split is 60%/40%
 
-### Сценарий 2: Троттлинг сервиса
+### Scenario 2 — Service Throttling
 
-**Backend-B начинает тормозить:**
-- Задержка растёт до 500-1500ms
-- ML-алгоритм резко снижает вес Backend-B
-- Веса: A=1.5, B=0.3
-- Распределение: 83%/17%
+**When Backend-B slows down**
+- Latency rises to 500–1500 ms
+- The model reduces Backend-B's weight sharply
+- The weights are A=1.5 and B=0.3
+- Traffic split is 83%/17%
 
-**После восстановления:**
-- Задержка Backend-B возвращается к норме
-- Веса постепенно выравниваются
-- Распределение: 55%/45%
+**After recovery**
+- Backend-B's latency returns to normal
+- The weights gradually converge
+- Traffic split is 55%/45%
 
-### Сценарий 3: Пиковая нагрузка
+### Scenario 3 — Peak Traffic
 
-**При росте до 360 RPS:**
-- ML предсказывает увеличение нагрузки
-- Веса корректируются заранее
-- Backend-A получает больше трафика
-- Система готовится к пику
+**As traffic rises to 360 RPS**
+- The model forecasts the increase in demand
+- The system adjusts weights ahead of the spike
+- Backend-A receives a larger share of traffic
+- The system prepares for peak load
 
-## Метрики и мониторинг
+## Metrics and Monitoring
 
-### Prometheus метрики
+### Prometheus Metrics
 
 **Gateway:**
-- `gateway_proxy_requests_total{target, code}` - количество запросов
-- `gateway_proxy_latency_ms{target}` - гистограмма задержек
-- `gateway_backend_weight{target}` - текущие веса
-- `gateway_backend_weight_percent{target}` - веса в процентах
+- `gateway_proxy_requests_total{target, code}` - Request count
+- `gateway_proxy_latency_ms{target}` - Latency histogram
+- `gateway_backend_weight{target}` - Current weights
+- `gateway_backend_weight_percent{target}` - Weights as percentages
 
 **Analyzer:**
-- `analyzer_avg_latency_ms{service}` - средняя задержка
-- `analyzer_predicted_weight{service}` - предсказанные веса
+- `analyzer_avg_latency_ms{service}` - Average latency
+- `analyzer_predicted_weight{service}` - Predicted weights
 
 **Controller:**
-- `controller_apply_total` - количество применений весов
-- `controller_apply_errors_total` - ошибки применения
-- `controller_applied_weight{target}` - применённые веса
+- `controller_apply_total` - Number of weight updates
+- `controller_apply_errors_total` - Number of failed weight updates
+- `controller_applied_weight{target}` - Applied weights
 
-### Grafana дашборд
+### Grafana Dashboard
 
-**Основные панели:**
-1. **RPS per Service** - запросы в секунду по сервисам
-2. **Traffic Distribution (%)** - процентное распределение
-3. **Response Latency** - p50/p90 задержки
-4. **ML Predictions vs Applied** - сравнение предсказаний и применённых весов
+**Dashboard panels**
+1. **RPS per Service** - Requests per second for each service
+2. **Traffic Distribution (%)** - Percentage of traffic per service
+3. **Response Latency** - p50 and p90 latency
+4. **ML Predictions vs Applied** - Predicted weights compared with applied weights
 
-## Запуск системы
+## Running the System
 
-### Docker Compose (рекомендуется)
+### Docker Compose (Recommended)
 
 ```bash
-# Запуск всех сервисов
+# Start all services
 docker compose up -d --build
 
-# Просмотр логов
+# Follow the logs
 docker compose logs -f
 
-# Остановка
+# Stop the services
 docker compose down
 ```
 
-**Порты:**
+**Service URLs**
 - Gateway: http://localhost:8080
 - Analyzer: http://localhost:8090
 - Prometheus: http://localhost:9090
 - Grafana: http://localhost:3000 (admin/admin)
 
-### Локальный запуск
+### Run Locally
 
 ```bash
-# Терминал 1: Backend сервисы
+# Terminal 1: Backend services
 go run ./cmd/backend-a
 go run ./cmd/backend-b
 
-# Терминал 2: Analyzer
+# Terminal 2: Analyzer
 ANALYZER_ADDR=:8090 go run ./cmd/analyzer
 
-# Терминал 3: Gateway
+# Terminal 3: Gateway
 ANALYZER_URL=http://localhost:8090 go run ./cmd/gateway
 
-# Терминал 4: Controller
+# Terminal 4: Controller
 go run ./cmd/controller
 
-# Терминал 5: Load Generator
+# Terminal 5: Load Generator
 go run ./cmd/loadgen -target http://localhost:8080/ -rps 120
 ```
 
-## API документация
+## API Documentation
 
 ### Analyzer API
 
@@ -224,8 +224,8 @@ go run ./cmd/loadgen -target http://localhost:8080/ -rps 120
 
 ### Gateway API
 
-**GET /admin/weights** - текущие веса
-**POST /admin/weights** - установка весов
+**GET /admin/weights** - Retrieve current weights
+**POST /admin/weights** - Set weights
 
 ```json
 {
@@ -236,200 +236,201 @@ go run ./cmd/loadgen -target http://localhost:8080/ -rps 120
 }
 ```
 
-## Настройка и конфигурация
+## Configuration
 
-### Переменные окружения
+### Environment Variables and Command-Line Flags
 
 **Gateway:**
-- `GATEWAY_ADDR` - адрес (по умолчанию :8080)
-- `ANALYZER_URL` - URL анализатора
+- `GATEWAY_ADDR` - Listen address (default `:8080`)
+- `ANALYZER_URL` - Analyzer URL
 - `BACKEND_A_URL` - URL backend-a
 - `BACKEND_B_URL` - URL backend-b
 
 **Analyzer:**
-- `ANALYZER_ADDR` - адрес (по умолчанию :8090)
+- `ANALYZER_ADDR` - Listen address (default `:8090`)
 
 **Controller:**
-- `ANALYZER_URL` - URL анализатора
+- `ANALYZER_URL` - Analyzer URL
 - `GATEWAY_URL` - URL gateway
 
 **LoadGen:**
-- `-target` - целевой URL
-- `-rps` - базовый RPS
-- `-peak` - пиковый RPS
-- `-pattern` - паттерн нагрузки (const/step/sine)
-- `-period` - период для step/sine
+- `-target` - Target URL
+- `-rps` - Baseline RPS
+- `-peak` - Peak RPS
+- `-pattern` - Traffic pattern (const, step, or sine)
+- `-period` - Period for step and sine patterns
 
-### Настройка ML-алгоритмов
+### Tuning the ML Algorithms
 
-**В `internal/analyzer/server.go`:**
+**In `internal/analyzer/server.go`**
 ```go
-// Размер окна для анализа
+// Analysis window size
 maxKeep = 512
 
-// Штраф за задержку
+// Latency penalty
 penalty = 100.0 / (100.0 + avgLatency)
 
-// Минимальный вес
+// Minimum weight
 minWeight = 0.1
 ```
 
-**В `internal/controller/runner.go`:**
+**In `internal/controller/runner.go`**
 ```go
-// Интервал обновления весов
+// Interval between weight updates
 Interval = 5 * time.Second
 ```
 
-## Тестирование и демонстрация
+## Testing and Demonstration
 
-### Автоматическое тестирование
+### Built-In Simulation
 
-Система включает встроенную симуляцию:
-- **Backend-A**: стабильный сервис (50-100ms)
-- **Backend-B**: периодический троттлинг (каждые 5-15 сек на 3-20 сек)
+The system includes two simulated backends.
+- **Backend-A** responds in 50–100 ms under stable conditions
+- **Backend-B** throttles every 5–15 seconds for 3–20 seconds at a time
 
-### Ручное тестирование
+### Manual Testing
 
 ```bash
-# Проверка весов
+# Check current weights
 curl http://localhost:8080/admin/weights
 
-# Проверка предсказаний
+# Check predicted weights
 curl http://localhost:8090/predict
 
-# Генерация нагрузки
+# Generate test traffic
 go run ./cmd/loadgen -target http://localhost:8080/ -rps 200 -peak 400
 ```
 
-### Сценарии для демонстрации
+### Demonstration Scenarios
 
-1. **Нормальная работа** - равномерное распределение
-2. **Троттлинг** - переключение на быстрый сервис
-3. **Восстановление** - возврат к балансу
-4. **Пиковая нагрузка** - предсказательное масштабирование
+1. **Normal operation** - Even traffic distribution
+2. **Throttling** - Shift traffic to the faster service
+3. **Recovery** - Restore balanced traffic distribution
+4. **Peak load** - Scale in anticipation of a traffic spike
 
-## Производительность
+## Performance
 
-### Пропускная способность
-- Gateway: ~1000 RPS на ядро
-- Analyzer: ~5000 метрик/сек
-- Controller: обновления каждые 5 сек
+### Throughput
+- Gateway handles approximately 1,000 RPS per core
+- Analyzer handles approximately 5,000 metrics per second
+- Controller applies updates every 5 seconds
 
-### Задержки
-- Gateway: +1-2ms к базовой задержке
-- ML-анализ: <10ms
-- Применение весов: <100ms
+### Latency
+- Gateway adds 1–2 ms to baseline latency
+- ML analysis takes less than 10 ms
+- Applying weights takes less than 100 ms
 
-### Память
+### Memory
 - Gateway: ~50MB
-- Analyzer: ~100MB (512 метрик × 2 сервиса)
+- Analyzer uses approximately 100 MB (512 metrics × 2 services)
 - Controller: ~20MB
 
-## Расширения и улучшения
+## Extensions and Improvements
 
-### Возможные улучшения
-1. **Дополнительные ML-алгоритмы**: нейронные сети, случайный лес
-2. **Метрики**: CPU, память, ошибки
-3. **Алерты**: уведомления о проблемах
-4. **A/B тестирование**: сравнение алгоритмов
-5. **Горизонтальное масштабирование**: несколько экземпляров
+### Possible Improvements
+1. **Additional ML algorithms** such as neural networks and random forests
+2. **Additional metrics** for CPU, memory, and errors
+3. **Alerts** for operational issues
+4. **A/B testing** to compare algorithms
+5. **Horizontal scaling** across multiple instances
 
-### Интеграция с внешними системами
-- **Kubernetes**: оператор для автоматического масштабирования
-- **Istio**: интеграция с service mesh
+### External Integrations
+- **Kubernetes** operator for autoscaling
+- **Istio** service mesh integration
 - **Consul**: service discovery
-- **Redis**: кэширование метрик
+- **Redis** for caching metrics
 
-## Лицензия
+## License
 
 MIT License
 
-## Автор
+## Author
 
-Проект создан для демонстрации возможностей ML в системах балансировки нагрузки.
-## Когда использовать ML балансировщик
+The project demonstrates how machine learning can support load balancing.
 
-### ✅ Идеальные сценарии
+## When to Use ML Load Balancing
 
-#### 1. Гетерогенная инфраструктура
-- **Разные типы серверов**: CPU/GPU/SSD, различные конфигурации
-- **Смешанные среды**: облако + локальные серверы
-- **Мультирегиональные развертывания**: разные зоны доступности
+### ✅ Good Fits
 
-#### 2. Сложные и разнородные запросы
-- **Различная ресурсоемкость**: простые API vs тяжелые аналитические запросы
-- **Микросервисная архитектура**: множество взаимосвязанных сервисов
-- **Смешанные нагрузки**: транзакционные + аналитические запросы
+#### 1. Heterogeneous Infrastructure
+- **Different server types** with varying CPU, GPU, and SSD configurations
+- **Hybrid environments** with cloud and on-premises servers
+- **Multi-region deployments** across availability zones
 
-#### 3. Динамически меняющиеся условия
-- **Пиковые нагрузки**: сезонные колебания, маркетинговые кампании
-- **Частые обновления**: CI/CD, A/B тестирование
-- **Нестабильная производительность**: shared infrastructure, noisy neighbors
+#### 2. Varied and Complex Requests
+- **Variable resource needs** across simple API calls and heavy analytical queries
+- **Microservice architectures** with many interdependent services
+- **Mixed workloads** with both transactional and analytical traffic
 
-#### 4. Критически важные системы
-- **Высокие требования к доступности**: 99.99%+ SLA
-- **Дорогостоящие простои**: финансовые системы, e-commerce
-- **Предотвращение каскадных отказов**: системы с сильными зависимостями
+#### 3. Changing Conditions
+- **Traffic spikes** during seasonal shifts or marketing campaigns
+- **Frequent updates** through CI/CD and A/B testing
+- **Unpredictable performance** from shared infrastructure or noisy neighbors
 
-### ⚠️ Когда НЕ использовать
+#### 4. Mission-Critical Systems
+- **High availability requirements** such as a 99.99%+ SLA
+- **Costly downtime** in financial systems and e-commerce
+- **Cascading failure prevention** in systems with strong dependencies
 
-#### 1. Простые системы
-- **Однородная инфраструктура**: одинаковые серверы
-- **Стабильная нагрузка**: предсказуемые паттерны трафика
-- **Низкие требования к производительности**: <1000 RPS
+### ⚠️ When to Avoid It
 
-#### 2. Ограниченные ресурсы
-- **Недостаток данных**: мало исторических метрик для обучения
-- **Ограниченная вычислительная мощность**: не хватает ресурсов для ML
-- **Простая архитектура**: традиционный round-robin достаточен
+#### 1. Simple Systems
+- **Homogeneous infrastructure** with identical servers
+- **Steady load** with predictable traffic
+- **Low throughput requirements** below 1,000 RPS
 
-#### 3. Критические ограничения по латентности
-- **Ультра-низкая задержка**: <1ms требования
-- **Real-time системы**: финансовые торги, игры
-- **Hard real-time**: системы безопасности
+#### 2. Limited Resources
+- **Insufficient data** to train the model on historical metrics
+- **Limited compute capacity** for running ML
+- **Simple architecture** where traditional round-robin is sufficient
 
-### ��� Сравнение с традиционными методами
+#### 3. Strict Latency Limits
+- **Ultra-low latency** requirements below 1 ms
+- **Real-time systems** such as financial trading and games
+- **Hard real-time systems** such as safety systems
 
-| Критерий | Round Robin | Weighted RR | Least Connections | ML Balancer |
+### Comparison with Traditional Methods
+
+| Criterion | Round Robin | Weighted RR | Least Connections | ML Balancer |
 |----------|-------------|-------------|-------------------|-------------|
-| **Простота** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐⭐ |
-| **Адаптивность** | ❌ | ⭐ | ⭐⭐ | ⭐⭐⭐⭐⭐ |
-| **Предиктивность** | ❌ | ❌ | ❌ | ⭐⭐⭐⭐⭐ |
-| **Производительность** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ |
-| **Ресурсы** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐⭐ |
-| **Сложность настройки** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐⭐ |
+| **Simplicity** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐⭐ |
+| **Adaptability** | ❌ | ⭐ | ⭐⭐ | ⭐⭐⭐⭐⭐ |
+| **Predictive capability** | ❌ | ❌ | ❌ | ⭐⭐⭐⭐⭐ |
+| **Performance** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ |
+| **Resource efficiency** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐⭐ |
+| **Ease of configuration** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐⭐ |
 
-### ��� Рекомендации по внедрению
+### Rollout Recommendations
 
-#### Этап 1: Подготовка
-1. **Соберите метрики**: настройте детальный мониторинг
-2. **Создайте baseline**: измерьте текущую производительность
-3. **Определите KPI**: латентность, пропускная способность, доступность
+#### Phase 1 — Preparation
+1. **Collect metrics** with detailed monitoring
+2. **Establish a baseline** by measuring current performance
+3. **Define KPIs** for latency, throughput, and availability
 
-#### Этап 2: Пилотное внедрение
-1. **Начните с гибридного подхода**: NGINX + ML компонент
-2. **Выберите тестовую нагрузку**: не критически важную
-3. **Настройте A/B тестирование**: сравните с текущим решением
+#### Phase 2 — Pilot
+1. **Start with a hybrid approach** that combines NGINX and an ML component
+2. **Choose a noncritical workload** for the test
+3. **Run an A/B test** against the current solution
 
-#### Этап 3: Полное внедрение
-1. **Постепенно увеличивайте влияние ML**: 10% → 50% → 100%
-2. **Мониторьте производительность**: следите за деградацией
-3. **Настройте автоматический откат**: при критических проблемах
+#### Phase 3 — Full Rollout
+1. **Expand ML coverage gradually** from 10% to 50% to 100%
+2. **Monitor for performance degradation**
+3. **Configure automatic rollback** for critical issues
 
-### ��� Практические советы
+### Practical Tips
 
-#### Оптимизация производительности
-- **Уменьшите частоту обновления**: не каждые 5 сек, а каждые 30 сек
-- **Используйте кэширование**: для предсказаний и метрик
-- **Примените lock-free алгоритмы**: для критических секций
+#### Performance Optimization
+- **Update less often** by switching from a 5-second interval to 30 seconds
+- **Cache predictions and metrics**
+- **Use lock-free algorithms** in critical sections
 
-#### Обеспечение надежности
-- **Настройте circuit breaker**: защита от деградации
-- **Создайте fallback механизмы**: возврат к простому алгоритму
-- **Реализуйте graceful degradation**: постепенное снижение функциональности
+#### Reliability
+- **Configure a circuit breaker** to limit the impact of degradation
+- **Fall back to a simpler algorithm** when needed
+- **Degrade gracefully** by reducing functionality in stages
 
-#### Мониторинг и алерты
-- **Следите за точностью предсказаний**: сравнение с реальностью
-- **Настройте алерты на аномалии**: неожиданные изменения весов
-- **Ведите логи решений**: для анализа и отладки
+#### Monitoring and Alerts
+- **Track prediction accuracy** against observed results
+- **Alert on anomalies** such as unexpected weight changes
+- **Log balancing decisions** for analysis and debugging
 
